@@ -126,16 +126,42 @@ public class ScheduleUtils
      * @return 结果
      */
     public static boolean whiteList(String invokeTarget)
+{
+    if (invokeTarget == null)
     {
-        String packageName = StringUtils.substringBefore(invokeTarget, "(");
-        int count = StringUtils.countMatches(packageName, ".");
-        if (count > 1)
-        {
-            return StringUtils.containsAnyIgnoreCase(invokeTarget, Constants.JOB_WHITELIST_STR);
-        }
-        Object obj = SpringUtils.getBean(StringUtils.split(invokeTarget, ".")[0]);
-        String beanPackageName = obj.getClass().getPackage().getName();
-        return StringUtils.containsAnyIgnoreCase(beanPackageName, Constants.JOB_WHITELIST_STR)
-                && !StringUtils.containsAnyIgnoreCase(beanPackageName, Constants.JOB_ERROR_STR);
+        return false;
     }
+
+    // Extract class/bean name before method invocation
+    String targetBeforeArgs = StringUtils.substringBefore(invokeTarget, "(");
+    String beanName = StringUtils.split(targetBeforeArgs, ".")[0];
+
+    Object beanObj;
+    try
+    {
+        beanObj = SpringUtils.getBean(beanName);
+    }
+    catch (Exception e)
+    {
+        return false; // bean not found → not allowed
+    }
+
+    String beanPackageName = beanObj.getClass().getPackage().getName();
+
+    // Secure allowlist: exact match OR subpackage match
+    for (String allowed : Constants.JOB_WHITELIST_STR)
+    {
+        if (beanPackageName.equals(allowed) || beanPackageName.startsWith(allowed + "."))
+        {
+            // Also ensure not in forbidden/error packages
+            if (!StringUtils.containsAnyIgnoreCase(beanPackageName, Constants.JOB_ERROR_STR))
+            {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
 }
